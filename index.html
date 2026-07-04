@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pair Up — Memory Match (Simple JS)</title>
+<style>
+  :root{
+    --bg-0:#0b0d14;
+    --panel:#161a26;
+    --panel-2:#1c2130;
+    --line: rgba(255,255,255,0.07);
+    --text-hi:#f0f1f7;
+    --text-mid:#a8adc0;
+    --text-dim:#6b7086;
+    --accent-a:#7cf5d6;
+    --accent-b:#ff6ec7;
+    --accent-c:#7c9bff;
+    --mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: 'Sora', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; padding:0; min-height:100%;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(124,155,255,0.14), transparent 60%),
+      radial-gradient(1000px 700px at 110% 10%, rgba(255,110,199,0.10), transparent 55%),
+      var(--bg-0);
+    color:var(--text-hi);
+    font-family:var(--sans);
+  }
+  .stage{ min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:32px 16px 60px; }
+  .brand{ display:flex; align-items:baseline; gap:10px; margin-bottom:6px; }
+  .brand .mark{
+    font-family:var(--mono); font-size:13px; letter-spacing:0.14em; color:var(--accent-a);
+    border:1px solid rgba(124,245,214,0.35); padding:3px 8px; border-radius:999px; text-transform:uppercase;
+  }
+  h1{ font-size:clamp(28px,5vw,40px); margin:2px 0 4px; letter-spacing:-0.02em; font-weight:700; }
+  h1 span{
+    background:linear-gradient(100deg, var(--accent-a), var(--accent-c) 55%, var(--accent-b));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .subtitle{ color:var(--text-mid); font-size:14px; margin-bottom:26px; text-align:center; }
+  .hud{ display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-bottom:26px; }
+  .hud-item{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 18px; min-width:104px; text-align:center; }
+  .hud-item .label{ font-family:var(--mono); font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-dim); display:block; margin-bottom:4px; }
+  .hud-item .value{ font-family:var(--mono); font-size:20px; font-weight:600; color:var(--text-hi); }
+  .hud-item.pulse .value{ color:var(--accent-a); }
+  .btn{
+    font-family:var(--sans); font-weight:600; font-size:14px; color:var(--bg-0);
+    background:linear-gradient(120deg, var(--accent-a), var(--accent-c)); border:none; border-radius:14px;
+    padding:12px 22px; cursor:pointer; transition:transform 0.15s ease, filter 0.15s ease;
+    box-shadow:0 6px 20px rgba(124,245,214,0.18);
+  }
+  .btn:hover{ transform:translateY(-2px); filter:brightness(1.05); }
+  .btn.ghost{ background:transparent; color:var(--text-hi); border:1px solid var(--line); box-shadow:none; }
+  .btn.ghost:hover{ border-color:var(--accent-c); }
+  .top-controls{ display:flex; gap:12px; margin-bottom:22px; }
+  .board{
+    display:grid; grid-template-columns:repeat(4, minmax(64px,86px)); grid-auto-rows:minmax(64px,86px);
+    gap:12px; perspective:1200px;
+  }
+  @media (min-width:520px){ .board{ grid-template-columns:repeat(4, 92px); grid-auto-rows:92px; gap:14px; } }
+  .card{ position:relative; width:100%; height:100%; cursor:pointer; transform-style:preserve-3d; transition:transform 0.5s cubic-bezier(.2,.9,.3,1.2); }
+  .card.flipped{ transform:rotateY(180deg); }
+  .card.matched{ cursor:default; animation:settle 0.5s ease; }
+  .card.shake{ animation:shake 0.4s ease; }
+  @keyframes shake{
+    0%,100%{ transform:translateX(0) rotateY(0deg); }
+    20%{ transform:translateX(-6px) rotateY(0deg); }
+    40%{ transform:translateX(6px) rotateY(0deg); }
+    60%{ transform:translateX(-4px) rotateY(0deg); }
+    80%{ transform:translateX(4px) rotateY(0deg); }
+  }
+  @keyframes settle{
+    0%{ transform:rotateY(180deg) scale(1); }
+    50%{ transform:rotateY(180deg) scale(1.08); }
+    100%{ transform:rotateY(180deg) scale(1); }
+  }
+  .face{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:14px; backface-visibility:hidden; font-size:clamp(22px,4vw,30px); }
+  .face.back{ background:linear-gradient(145deg, var(--panel-2), var(--panel)); border:1px solid var(--line); color:var(--text-dim); }
+  .face.back::after{ content:"?"; font-family:var(--mono); font-size:22px; color:var(--accent-c); opacity:0.55; }
+  .face.front{ background:linear-gradient(150deg, #1d2436, #171b28); border:1px solid rgba(124,155,255,0.25); transform:rotateY(180deg); }
+  .card.matched .face.front{
+    background:linear-gradient(150deg, rgba(124,245,214,0.16), rgba(124,155,255,0.10));
+    border-color:rgba(124,245,214,0.5); box-shadow:0 0 0 1px rgba(124,245,214,0.25), 0 0 18px rgba(124,245,214,0.25);
+  }
+  .card:not(.flipped):not(.matched):hover .face.back{ border-color:rgba(124,155,255,0.4); transform:translateY(-2px); }
+  .toast-layer{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:center; pointer-events:none; z-index:60; }
+  .toast{
+    margin-top:24px; background:var(--panel); border:1px solid rgba(124,245,214,0.4); color:var(--text-hi);
+    font-family:var(--mono); font-size:13px; padding:10px 18px; border-radius:999px; display:flex; align-items:center; gap:8px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.4), 0 0 20px rgba(124,245,214,0.15);
+    opacity:0; transform:translateY(-16px) scale(0.95);
+    animation:toast-in 0.45s cubic-bezier(.2,.9,.3,1.3) forwards, toast-out 0.4s ease forwards 1.4s;
+  }
+  .toast .spark{ color:var(--accent-a); }
+  @keyframes toast-in{ to{ opacity:1; transform:translateY(0) scale(1); } }
+  @keyframes toast-out{ to{ opacity:0; transform:translateY(-10px) scale(0.96); } }
+  .overlay{
+    position:fixed; inset:0; background:rgba(6,7,12,0.75); backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center; z-index:100; opacity:0; pointer-events:none; transition:opacity 0.35s ease;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .win-card{
+    background:linear-gradient(160deg, var(--panel-2), var(--panel)); border:1px solid rgba(124,245,214,0.3);
+    border-radius:22px; padding:40px 36px; max-width:380px; width:90%; text-align:center; position:relative;
+    transform:translateY(16px) scale(0.96); transition:transform 0.4s cubic-bezier(.2,.9,.3,1.2); box-shadow:0 30px 80px rgba(0,0,0,0.5);
+  }
+  .overlay.show .win-card{ transform:translateY(0) scale(1); }
+  .win-badge{ font-size:52px; margin-bottom:6px; display:inline-block; animation:pop-badge 0.6s cubic-bezier(.2,.9,.3,1.4); }
+  @keyframes pop-badge{
+    0%{ transform:scale(0) rotate(-20deg); }
+    60%{ transform:scale(1.2) rotate(8deg); }
+    100%{ transform:scale(1) rotate(0deg); }
+  }
+  .win-card h2{ font-size:26px; margin:6px 0 2px; letter-spacing:-0.01em; }
+  .win-card p.tag{ color:var(--text-mid); font-size:14px; margin:0 0 22px; }
+  .win-stats{ display:flex; gap:10px; margin-bottom:26px; }
+  .win-stats .stat{ flex:1; background:rgba(255,255,255,0.03); border:1px solid var(--line); border-radius:12px; padding:12px 8px; }
+  .win-stats .stat .label{ font-family:var(--mono); font-size:9px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-dim); display:block; margin-bottom:4px; }
+  .win-stats .stat .value{ font-family:var(--mono); font-size:19px; font-weight:700; color:var(--accent-a); }
+  .win-actions{ display:flex; gap:10px; justify-content:center; }
+  .rank-line{ margin-top:16px; font-size:12.5px; color:var(--text-dim); font-family:var(--mono); }
+  .rank-line b{ color:var(--accent-b); }
+  #confetti{ position:fixed; inset:0; pointer-events:none; z-index:99; }
+  footer{ margin-top:30px; color:var(--text-dim); font-size:12px; font-family:var(--mono); text-align:center; }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="brand"><span class="mark">memory://match</span></div>
+  <h1>Pair Up — <span>Card Match</span></h1>
+  <p class="subtitle">Flip two cards. Find the pair. Clear the board in as few moves as you can.</p>
+
+  <div class="hud">
+    <div class="hud-item"><span class="label">Moves</span><span class="value" id="moveCount">0</span></div>
+    <div class="hud-item pulse"><span class="label">Time</span><span class="value" id="timeCount">00:00</span></div>
+    <div class="hud-item"><span class="label">Pairs</span><span class="value" id="pairCount">0 / 8</span></div>
+  </div>
+
+  <div class="top-controls">
+    <button class="btn" id="shuffleBtn">🔀 New Shuffle</button>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <footer>tip: fewer moves = better rank on the win screen</footer>
+</div>
+
+<div class="toast-layer" id="toastLayer"></div>
+<canvas id="confetti"></canvas>
+
+<div class="overlay" id="winOverlay">
+  <div class="win-card">
+    <span class="win-badge">🏆</span>
+    <h2>Board Cleared!</h2>
+    <p class="tag" id="winTag">Every pair found. Nicely played.</p>
+    <div class="win-stats">
+      <div class="stat"><span class="label">Moves</span><span class="value" id="finalMoves">0</span></div>
+      <div class="stat"><span class="label">Time</span><span class="value" id="finalTime">00:00</span></div>
+      <div class="stat"><span class="label">Rank</span><span class="value" id="finalRank">—</span></div>
+    </div>
+    <div class="win-actions">
+      <button class="btn" id="playAgainBtn">Play Again</button>
+      <button class="btn ghost" id="closeBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// STEP 1: Basic setup — variables that hold the game's "state"
+// ============================================================
+
+// 8 unique symbols. Each will appear TWICE on the board (8 x 2 = 16 cards).
+var symbols = ["🚀", "🎯", "💡", "🎨", "🧩", "⚡", "🔥", "🌈"];
+
+// This array will hold all 16 card symbols after shuffling.
+var cardList = [];
+
+// These two variables remember which card(s) are currently flipped face-up.
+var firstCard = null;   // will store { symbol, element } of the 1st flipped card
+var secondCard = null;  // will store the 2nd flipped card
+
+// Simple counters
+var moves = 0;
+var matchedPairs = 0;
+var seconds = 0;
+
+// This "lock" stops the player from clicking a 3rd card while
+// the app is still checking if the first two match.
+var boardLocked = false;
+
+// Timer reference so we can stop it later
+var timerInterval = null;
+
+// Grab references to HTML elements we'll update
+var boardEl = document.getElementById("board");
+var moveCountEl = document.getElementById("moveCount");
+var timeCountEl = document.getElementById("timeCount");
+var pairCountEl = document.getElementById("pairCount");
+var winOverlay = document.getElementById("winOverlay");
+var toastLayer = document.getElementById("toastLayer");
+
+
+// ============================================================
+// STEP 2: Shuffle the symbols
+// ============================================================
+// Simple, easy-to-read shuffle: pick a random index, swap it with
+// the current position. Repeat for every position in the array.
+function shuffleArray(array) {
+  for (var i = array.length - 1; i > 0; i--) {
+    var randomIndex = Math.floor(Math.random() * (i + 1));
+
+    // swap array[i] and array[randomIndex]
+    var temp = array[i];
+    array[i] = array[randomIndex];
+    array[randomIndex] = temp;
+  }
+  return array;
+}
+
+
+// ============================================================
+// STEP 3: Build the deck of 16 cards and draw them on the page
+// ============================================================
+function setupBoard() {
+  // Make a list of 16 symbols: each symbol from `symbols` appears twice.
+  var doubledSymbols = symbols.concat(symbols); // [🚀,🎯,...,🚀,🎯,...]
+  cardList = shuffleArray(doubledSymbols);
+
+  // Clear whatever was on the board before
+  boardEl.innerHTML = "";
+
+  // Create one card (div) for each symbol in cardList
+  for (var i = 0; i < cardList.length; i++) {
+    var symbol = cardList[i];
+
+    var card = document.createElement("div");
+    card.className = "card";
+    card.setAttribute("data-symbol", symbol); // store the symbol on the element itself
+    card.setAttribute("data-index", i);
+
+    var back = document.createElement("div");
+    back.className = "face back";
+
+    var front = document.createElement("div");
+    front.className = "face front";
+    front.textContent = symbol;
+
+    card.appendChild(back);
+    card.appendChild(front);
+
+    // When this card is clicked, run handleCardClick, passing this exact card
+    card.addEventListener("click", function () {
+      handleCardClick(this);
+    });
+
+    boardEl.appendChild(card);
+  }
+}
+
+
+// ============================================================
+// STEP 4: Handle a card click
+// ============================================================
+function handleCardClick(card) {
+  // Ignore the click if:
+  // - the board is locked (already checking a pair), OR
+  // - this card is already flipped, OR
+  // - this card is already matched
+  if (boardLocked) return;
+  if (card.classList.contains("flipped")) return;
+  if (card.classList.contains("matched")) return;
+
+  // Start the timer on the very first click of the game
+  if (timerInterval === null) {
+    startTimer();
+  }
+
+  // Flip this card visually
+  card.classList.add("flipped");
+
+  // Is this the first card flipped, or the second?
+  if (firstCard === null) {
+    firstCard = card;
+    return; // wait for the second card, nothing else to do yet
+  }
+
+  // If we reach here, this is the second card
+  secondCard = card;
+  moves = moves + 1;
+  moveCountEl.textContent = moves;
+
+  checkForMatch();
+}
+
+
+// ============================================================
+// STEP 5: Check if the two flipped cards match
+// ============================================================
+function checkForMatch() {
+  boardLocked = true; // stop further clicks while we check
+
+  var symbol1 = firstCard.getAttribute("data-symbol");
+  var symbol2 = secondCard.getAttribute("data-symbol");
+
+  if (symbol1 === symbol2) {
+    // ---- IT'S A MATCH ----
+    setTimeout(function () {
+      firstCard.classList.add("matched");
+      secondCard.classList.add("matched");
+
+      matchedPairs = matchedPairs + 1;
+      pairCountEl.textContent = matchedPairs + " / " + symbols.length;
+
+      showPairToast(); // small celebration for 1 pair
+
+      resetTurn();
+
+      // If every pair is matched, the game is won
+      if (matchedPairs === symbols.length) {
+        stopTimer();
+        setTimeout(showWinScreen, 500);
+      }
+    }, 400);
+
+  } else {
+    // ---- NOT A MATCH ----
+    firstCard.classList.add("shake");
+    secondCard.classList.add("shake");
+
+    setTimeout(function () {
+      firstCard.classList.remove("flipped", "shake");
+      secondCard.classList.remove("flipped", "shake");
+      resetTurn();
+    }, 650);
+  }
+}
+
+// Clears the "current turn" so the next two clicks start fresh
+function resetTurn() {
+  firstCard = null;
+  secondCard = null;
+  boardLocked = false;
+}
+
+
+// ============================================================
+// STEP 6: Timer (moves count is already handled above)
+// ============================================================
+function startTimer() {
+  timerInterval = setInterval(function () {
+    seconds = seconds + 1;
+    timeCountEl.textContent = formatTime(seconds);
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+function formatTime(totalSeconds) {
+  var minutes = Math.floor(totalSeconds / 60);
+  var secs = totalSeconds % 60;
+
+  // pad with a leading zero if needed, e.g. 5 -> "05"
+  var minutesText = minutes < 10 ? "0" + minutes : "" + minutes;
+  var secsText = secs < 10 ? "0" + secs : "" + secs;
+
+  return minutesText + ":" + secsText;
+}
+
+
+// ============================================================
+// STEP 7: Small celebration when ONE pair is matched (a toast)
+// ============================================================
+function showPairToast() {
+  var messages = ["Nice pair!", "Match found!", "Two of a kind!", "Sharp eyes!", "Got it!"];
+  var randomMessage = messages[Math.floor(Math.random() * messages.length)];
+
+  var toast = document.createElement("div");
+  toast.className = "toast";
+  toast.innerHTML = "<span class='spark'>✦</span> " + randomMessage;
+
+  toastLayer.appendChild(toast);
+
+  // Remove the toast from the page after ~2 seconds
+  setTimeout(function () {
+    toast.remove();
+  }, 1900);
+}
+
+
+// ============================================================
+// STEP 8: Big celebration when the WHOLE board is cleared
+// ============================================================
+function getRank() {
+  var perfectMoves = symbols.length; // 8 is the best possible score
+
+  if (moves <= perfectMoves + 2) return "S";
+  if (moves <= perfectMoves + 6) return "A";
+  if (moves <= perfectMoves + 12) return "B";
+  return "C";
+}
+
+function showWinScreen() {
+  document.getElementById("finalMoves").textContent = moves;
+  document.getElementById("finalTime").textContent = formatTime(seconds);
+  document.getElementById("finalRank").textContent = getRank();
+  document.getElementById("winTag").textContent =
+    moves + " moves in " + formatTime(seconds) + ". Well played!";
+
+  winOverlay.classList.add("show");
+  launchConfetti();
+}
+
+
+// ============================================================
+// STEP 9: Restart / new game
+// ============================================================
+function newGame() {
+  stopTimer();
+  seconds = 0;
+  moves = 0;
+  matchedPairs = 0;
+  firstCard = null;
+  secondCard = null;
+  boardLocked = false;
+
+  timeCountEl.textContent = "00:00";
+  moveCountEl.textContent = "0";
+  pairCountEl.textContent = "0 / " + symbols.length;
+  winOverlay.classList.remove("show");
+
+  setupBoard();
+}
+
+document.getElementById("shuffleBtn").addEventListener("click", newGame);
+document.getElementById("playAgainBtn").addEventListener("click", newGame);
+document.getElementById("closeBtn").addEventListener("click", function () {
+  winOverlay.classList.remove("show");
+});
+
+
+// ============================================================
+// STEP 10: Confetti animation for the win screen
+// (kept separate — it's just decoration, doesn't affect game logic)
+// ============================================================
+var canvas = document.getElementById("confetti");
+var ctx = canvas.getContext("2d");
+var confettiPieces = [];
+var confettiRunning = false;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+function launchConfetti() {
+  var colors = ["#7cf5d6", "#ff6ec7", "#7c9bff", "#ffcf6e"];
+  confettiPieces = [];
+
+  for (var i = 0; i < 140; i++) {
+    confettiPieces.push({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * canvas.height * 0.5,
+      w: 6 + Math.random() * 6,
+      h: 8 + Math.random() * 10,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      speed: 2 + Math.random() * 3.5,
+      drift: (Math.random() - 0.5) * 2,
+      rot: Math.random() * 360,
+      rotSpeed: (Math.random() - 0.5) * 10,
+      life: 0,
+      maxLife: 260 + Math.random() * 80
+    });
+  }
+
+  if (!confettiRunning) {
+    confettiRunning = true;
+    requestAnimationFrame(updateConfetti);
+  }
+}
+
+function updateConfetti() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  var anyAlive = false;
+
+  for (var i = 0; i < confettiPieces.length; i++) {
+    var p = confettiPieces[i];
+    p.life++;
+    if (p.life > p.maxLife) continue;
+
+    anyAlive = true;
+    p.y += p.speed;
+    p.x += p.drift;
+    p.rot += p.rotSpeed;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate((p.rot * Math.PI) / 180);
+    ctx.fillStyle = p.color;
+    var fadeStart = p.maxLife * 0.75;
+    var fade = 1 - Math.max(0, (p.life - fadeStart) / (p.maxLife * 0.25));
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.restore();
+  }
+
+  if (anyAlive) {
+    requestAnimationFrame(updateConfetti);
+  } else {
+    confettiRunning = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+
+// ============================================================
+// STEP 11: Start the game when the page loads
+// ============================================================
+setupBoard();
+</script>
+</body>
+</html>
